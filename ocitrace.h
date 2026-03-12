@@ -486,6 +486,14 @@
 		(void*)bp,ul_t(bl),(void*)cx,(void*)cb,(ub2)csi,(ub1)csf,	\
 		oci_status_name(stat)),stat : stat
 
+#define OCILobRead2_log_stat(impxxh,sv,eh,lh,b_am,c_am,of,bp,bl,piece,cx,cb,csi,csf,stat) \
+stat=OCILobRead2(sv,eh,lh,b_am,c_am,of,bp,bl,piece,cx,cb,csi,csf);		\
+(DBD_OCI_TRACEON(impxxh)) ? PerlIO_printf(DBD_OCI_TRACEFP(impxxh), \
+"%sLobRead2(%p,%p,%p,%p,%p,%lu,%p,%lu,%lu,%p,%p,%u,%u)=%s\n",		\
+OciTp, (void*)sv,(void*)eh,(void*)lh,pul_t(b_am),pul_t(c_am),ul_t(of),	\
+(void*)bp,ul_t(bl),ul_t(piece),(void*)cx,(void*)cb,(ub2)csi,(ub1)csf,	\
+oci_status_name(stat)),stat : stat
+
 #define OCILobTrim_log_stat(impxxh,sv,eh,lh,l,stat) \
 	stat=OCILobTrim(sv,eh,lh,l);					\
 	(DBD_OCI_TRACEON(impxxh)) ? PerlIO_printf(DBD_OCI_TRACEFP(impxxh), \

@@ -1823,20 +1823,21 @@ ora_blob_read_mb_piece(SV *sth, imp_sth_t *imp_sth, imp_fbh_t *fbh,
 
 		New(42, buffer, buflen, ub1);
 
-		OCILobRead_log_stat(imp_sth, imp_sth->svchp, imp_sth->errhp, lobl,
-				&amtp, (ub4)1 + offset, buffer, buflen,
-				0, 0, (ub2)0 ,csform ,status );
+		OCILobRead2_log_stat(imp_sth, imp_sth->svchp, imp_sth->errhp, lobl,
+				(oraub8 *)&amtp, 0, //I think 0 for char_amtp will force it to fall back to byte_amtp
+				(oraub8)1 + offset, buffer, buflen,
+				OCI_ONE_PIECE, 0, 0, (ub2)0 ,csform ,status );
 			  /* lab  0, 0, (ub2)0, (ub1)SQLCS_IMPLICIT, status); */
 
 		if (dbis->debug >= 3 || dbd_verbose >= 3 )
 			PerlIO_printf(
                 DBIc_LOGPIO(imp_sth),
-                "		OCILobRead field %d %s: LOBlen %lu, LongReadLen %lu, "
+                "		OCILobRead2 field %d %s: LOBlen %lu, LongReadLen %lu, "
                 "BufLen %lu, Got %lu\n",
 				fbh->field_num+1, oci_status_name(status), ul_t(loblen),
 				ul_t(imp_sth->long_readlen), ul_t(buflen), ul_t(amtp));
 		if (status != OCI_SUCCESS) {
-			oci_error(sth, imp_sth->errhp, status, "OCILobRead");
+			oci_error(sth, imp_sth->errhp, status, "OCILobRead2");
 			sv_set_undef(dest_sv);	/* signal error */
 			return 0;
 		}
@@ -1854,7 +1855,7 @@ ora_blob_read_mb_piece(SV *sth, imp_sth_t *imp_sth, imp_fbh_t *fbh,
 		if (dbis->debug >= 3 || dbd_verbose >= 3 )
 			PerlIO_printf(
                 DBIc_LOGPIO(imp_sth),
-				"		OCILobRead field %d %s: LOBlen %lu, LongReadLen %lu, "
+				"		OCILobRead2 field %d %s: LOBlen %lu, LongReadLen %lu, "
                 "BufLen %lu, Got %lu\n",
                 fbh->field_num+1, "SKIPPED", (unsigned long)loblen,
                 (unsigned long)imp_sth->long_readlen, (unsigned long)buflen,
@@ -1976,19 +1977,20 @@ ora_blob_read_piece(SV *sth, imp_sth_t *imp_sth, imp_fbh_t *fbh, SV *dest_sv,
 		ub1 * bufp = (ub1 *)(SvPVX(dest_sv));
 		bufp += destoffset;
 
-		OCILobRead_log_stat(imp_sth, imp_sth->svchp, imp_sth->errhp, lobl,
-			&amtp, (ub4)1 + offset, bufp, buflen,
-			0, 0, (ub2)0 , csform, status);
+		OCILobRead2_log_stat(imp_sth, imp_sth->svchp, imp_sth->errhp, lobl,
+			(oraub8 *)&amtp, 0, //I think 0 for char_amtp will force it to fall back to byte_amtp
+			(oraub8)1 + offset, bufp, buflen,
+			OCI_ONE_PIECE, 0, 0, (ub2)0 , csform, status);
 
 		if (DBIc_DBISTATE(imp_sth)->debug >= 3 || dbd_verbose >= 3 )
 			PerlIO_printf(
                 DBIc_LOGPIO(imp_sth),
-                "		OCILobRead field %d %s: LOBlen %lu, LongReadLen %lu,"
+                "		OCILobRead2 field %d %s: LOBlen %lu, LongReadLen %lu,"
                 "BufLen %lu, amtp %lu\n",
 				fbh->field_num+1, oci_status_name(status), ul_t(loblen),
 				ul_t(imp_sth->long_readlen), ul_t(buflen), ul_t(amtp));
 		if (status != OCI_SUCCESS) {
-			oci_error(sth, imp_sth->errhp, status, "OCILobRead");
+			oci_error(sth, imp_sth->errhp, status, "OCILobRead2");
 			sv_set_undef(dest_sv);	/* signal error */
 			return 0;
 		}
@@ -2000,7 +2002,7 @@ ora_blob_read_piece(SV *sth, imp_sth_t *imp_sth, imp_fbh_t *fbh, SV *dest_sv,
 		if (DBIc_DBISTATE(imp_sth)->debug >= 3 || dbd_verbose >= 3 )
 			PerlIO_printf(
                 DBIc_LOGPIO(imp_sth),
-				"		OCILobRead field %d %s: LOBlen %lu, LongReadLen %lu, "
+				"		OCILobRead2 field %d %s: LOBlen %lu, LongReadLen %lu, "
                 "BufLen %lu, Got %lu\n",
 				fbh->field_num+1, "SKIPPED", ul_t(loblen),
 				ul_t(imp_sth->long_readlen), ul_t(buflen), ul_t(amtp));
@@ -2138,7 +2140,7 @@ fetch_lob(SV *sth, imp_sth_t *imp_sth, OCILobLocator* lobloc, int ftype, SV *des
 		  This will result in a crash if there are any other fetchst*/
 		}
 		else {
-			oci_error(sth, imp_sth->errhp, status, "OCILobRead");
+			oci_error(sth, imp_sth->errhp, status, "OCILobRead2");
 				sv_set_undef(dest_sv);
 
 		}
@@ -2155,7 +2157,7 @@ fetch_lob(SV *sth, imp_sth_t *imp_sth, OCILobLocator* lobloc, int ftype, SV *des
 
 		PerlIO_printf(
             DBIc_LOGPIO(imp_sth),
-            "		OCILobRead %s %s: csform %d (%s), LOBlen %lu(%s), "
+            "		OCILobRead2 %s %s: csform %d (%s), LOBlen %lu(%s), "
             "LongReadLen %lu(%s), BufLen %lu(%s), Got %lu(%s)\n",
             name, oci_status_name(status), csform, oci_csform_name(csform),
             ul_t(loblen),buf ,
@@ -2188,7 +2190,7 @@ fetch_lob(SV *sth, imp_sth_t *imp_sth, OCILobLocator* lobloc, int ftype, SV *des
 		if (DBIc_DBISTATE(imp_sth)->debug >= 3 || dbd_verbose >= 3 )
 			PerlIO_printf(
                 DBIc_LOGPIO(imp_sth),
-                "		OCILobRead %s %s: LOBlen %lu, LongReadLen %lu, "
+                "		OCILobRead2 %s %s: LOBlen %lu, LongReadLen %lu, "
                 "BufLen %lu, Got %lu\n",
 				name, "SKIPPED", ul_t(loblen),
  				ul_t(imp_sth->long_readlen), ul_t(buflen), ul_t(amtp));
