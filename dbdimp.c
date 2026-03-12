@@ -1048,7 +1048,20 @@ dbd_db_STORE_attrib(SV *dbh, imp_dbh_t *imp_dbh, SV *keysv, SV *valuesv)
 			warn("ora_ph_csform must be 1 (SQLCS_IMPLICIT) or 2 (SQLCS_NCHAR)");
 		else
 			imp_dbh->ph_csform = (ub1)SvIV(valuesv);
-		}
+	}
+        else if (kl == 28 && strEQ(key, "ora_default_lobprefetch_size")) {
+            ub4 default_lobprefetch_size = (ub4) SvUV(valuesv);
+            OCIAttrSet_log_stat(imp_dbh, imp_dbh->seshp, OCI_HTYPE_SESSION,
+                    (void *)&default_lobprefetch_size,
+                    0,
+                    OCI_ATTR_DEFAULT_LOBPREFETCH_SIZE,
+                    imp_dbh->errhp, status
+                    );
+            if (status != OCI_SUCCESS)
+                (void) oci_error(
+                        dbh, imp_dbh->errhp, status,
+                        "OCIAttrSet OCI_ATTR_DEFAULT_LOBPREFETCH_SIZE");
+        }
 	else
 	{
 		return FALSE;
