@@ -384,6 +384,7 @@ fb_ary_cb_alloc(ub4 piece_size, ub4 max_len, int size)
 	Newz(42, fb_ary->arcode,(unsigned)size,ub2);
 	fb_ary->bufl = piece_size;
 	fb_ary->cb_bufl = max_len;
+	fb_ary->size = size;
 	return fb_ary;
 }
 
@@ -403,6 +404,7 @@ fb_ary_alloc(ub4 bufl, int size)
 	Newz(42, fb_ary->arcode,(unsigned)size,ub2);
 	fb_ary->bufl = bufl;
 	/* fb_ary->cb_bufl = bufl;*/
+	fb_ary->size = size;
 	return fb_ary;
 }
 
@@ -4080,8 +4082,15 @@ ora_free_fbh_contents(SV *sth, imp_fbh_t *fbh)
     D_imp_sth(sth);
     D_imp_dbh_from_sth;
 
+	if (fbh->multi_lob && fbh->fb_ary && fbh->fb_ary->abuf) {
+		OCILobLocator **lob_ptrs = (OCILobLocator **)fbh->fb_ary->abuf;
+		for (int j = 0; j < fbh->fb_ary->size; j++) {
+			if (lob_ptrs[j])
+				OCIDescriptorFree(lob_ptrs[j], OCI_DTYPE_LOB);
+		}
+	}
 	if (fbh->fb_ary)
-	fb_ary_free(fbh->fb_ary);
+		fb_ary_free(fbh->fb_ary);
 	sv_free(fbh->name_sv);
 
     /* see rt 75163 */
