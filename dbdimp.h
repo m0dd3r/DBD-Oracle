@@ -113,6 +113,7 @@ struct imp_sth_st {
 	int				pers_lob;	/*use dblink for lobs only for 10g Release 2. or later*/
 	int				clbk_lob;	/*use dblink for lobs only for 10g Release 2. or later*/
 	int				piece_lob;	/*use piece fetch for lobs*/
+	int				multi_lob;  /*use multi fetch for lobs*/
 	ub4				piece_size;	/*used in callback to set the size of the piece to get*/
 	int				has_lobs;	/*Statement has bound LOBS */
     int				ret_lobs;	/*Statement returns LOBS */
@@ -170,6 +171,7 @@ struct fb_ary_st { 	/* field buffer array EXPERIMENTAL	*/
 	ub4				bufl;		/* length of data buffer		*/
 	ub4				cb_bufl;	/* length of piece of data fetched in callback.*/
 	ub4				piece_count;/*# of pieces retrieved*/
+	int				size;		/* number of array slots (rs_array_size) */
 	sb2				*aindp;	/* null/trunc indicator variable	*/
 	ub1				*abuf;		/* data buffer (points to sv data)	*/
 	ub1				*cb_abuf;	/*yet another buffer for picewise callbacks this means I only need to allocate memory once a prepare rather than at each fetch*/
@@ -233,6 +235,7 @@ struct imp_fbh_st { 	/* field buffer EXPERIMENTAL */
 	int			pers_lob;   /*for persistant lobs 10g Release 2. or later*/
 	int			clbk_lob;   /*for persistant lobs 10g Release 2. or later*/
 	int			piece_lob;  /*use piecewise fetch for lobs*/
+	int			multi_lob;  /*use multi fetch for lobs*/
 
 	/* Our storage space for the field data as it's fetched	*/
 

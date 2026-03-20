@@ -1000,6 +1000,7 @@ dbd_st_prepare(SV *sth, imp_sth_t *imp_sth, char *statement, SV *attribs)
 	IV  ora_piece_size	 = 0;
 	IV  ora_pers_lob	 = 0;
 	IV  ora_piece_lob	 = 0;
+	IV  ora_multi_lob	 = 0;
 	IV  ora_clbk_lob	 = 0;
 	int ora_check_sql 	 = 1;	/* to force a describe to check SQL	*/
 	IV  ora_placeholders = 1;	/* find and handle placeholders */
@@ -1039,12 +1040,14 @@ dbd_st_prepare(SV *sth, imp_sth_t *imp_sth, char *statement, SV *attribs)
 		DBD_ATTRIB_GET_IV(  attribs, "ora_auto_lob", 12, svp, ora_auto_lob);
 		DBD_ATTRIB_GET_IV(  attribs, "ora_pers_lob", 12, svp, ora_pers_lob);
 		DBD_ATTRIB_GET_IV(  attribs, "ora_clbk_lob", 12, svp, ora_clbk_lob);
+		DBD_ATTRIB_GET_IV(  attribs, "ora_multi_lob", 13, svp, ora_multi_lob);
 		DBD_ATTRIB_GET_IV(  attribs, "ora_piece_lob", 13, svp, ora_piece_lob);
 		DBD_ATTRIB_GET_IV(  attribs, "ora_piece_size", 14, svp, ora_piece_size);
 
 		imp_sth->auto_lob	= (ora_auto_lob) ? 1 : 0;
 		imp_sth->pers_lob	= (ora_pers_lob) ? 1 : 0;
 		imp_sth->clbk_lob 	= (ora_clbk_lob) ? 1 : 0;
+		imp_sth->multi_lob 	= (ora_multi_lob) ? 1 : 0;
 		imp_sth->piece_lob	= (ora_piece_lob) ? 1 : 0;
 		imp_sth->piece_size	= (ora_piece_size) ? ora_piece_size : 0;
 		imp_sth->prefetch_rows 	= 0;
@@ -1823,20 +1826,21 @@ ora_blob_read_mb_piece(SV *sth, imp_sth_t *imp_sth, imp_fbh_t *fbh,
 
 		New(42, buffer, buflen, ub1);
 
-		OCILobRead_log_stat(imp_sth, imp_sth->svchp, imp_sth->errhp, lobl,
-				&amtp, (ub4)1 + offset, buffer, buflen,
-				0, 0, (ub2)0 ,csform ,status );
+		OCILobRead2_log_stat(imp_sth, imp_sth->svchp, imp_sth->errhp, lobl,
+				(oraub8 *)&amtp, 0, //I think 0 for char_amtp will force it to fall back to byte_amtp
+				(oraub8)1 + offset, buffer, buflen,
+				OCI_ONE_PIECE, 0, 0, (ub2)0 ,csform ,status );
 			  /* lab  0, 0, (ub2)0, (ub1)SQLCS_IMPLICIT, status); */
 
 		if (dbis->debug >= 3 || dbd_verbose >= 3 )
 			PerlIO_printf(
                 DBIc_LOGPIO(imp_sth),
-                "		OCILobRead field %d %s: LOBlen %lu, LongReadLen %lu, "
+                "		OCILobRead2 field %d %s: LOBlen %lu, LongReadLen %lu, "
                 "BufLen %lu, Got %lu\n",
 				fbh->field_num+1, oci_status_name(status), ul_t(loblen),
 				ul_t(imp_sth->long_readlen), ul_t(buflen), ul_t(amtp));
 		if (status != OCI_SUCCESS) {
-			oci_error(sth, imp_sth->errhp, status, "OCILobRead");
+			oci_error(sth, imp_sth->errhp, status, "OCILobRead2");
 			sv_set_undef(dest_sv);	/* signal error */
 			return 0;
 		}
@@ -1854,7 +1858,7 @@ ora_blob_read_mb_piece(SV *sth, imp_sth_t *imp_sth, imp_fbh_t *fbh,
 		if (dbis->debug >= 3 || dbd_verbose >= 3 )
 			PerlIO_printf(
                 DBIc_LOGPIO(imp_sth),
-				"		OCILobRead field %d %s: LOBlen %lu, LongReadLen %lu, "
+				"		OCILobRead2 field %d %s: LOBlen %lu, LongReadLen %lu, "
                 "BufLen %lu, Got %lu\n",
                 fbh->field_num+1, "SKIPPED", (unsigned long)loblen,
                 (unsigned long)imp_sth->long_readlen, (unsigned long)buflen,
@@ -1976,19 +1980,20 @@ ora_blob_read_piece(SV *sth, imp_sth_t *imp_sth, imp_fbh_t *fbh, SV *dest_sv,
 		ub1 * bufp = (ub1 *)(SvPVX(dest_sv));
 		bufp += destoffset;
 
-		OCILobRead_log_stat(imp_sth, imp_sth->svchp, imp_sth->errhp, lobl,
-			&amtp, (ub4)1 + offset, bufp, buflen,
-			0, 0, (ub2)0 , csform, status);
+		OCILobRead2_log_stat(imp_sth, imp_sth->svchp, imp_sth->errhp, lobl,
+			(oraub8 *)&amtp, 0, //I think 0 for char_amtp will force it to fall back to byte_amtp
+			(oraub8)1 + offset, bufp, buflen,
+			OCI_ONE_PIECE, 0, 0, (ub2)0 , csform, status);
 
 		if (DBIc_DBISTATE(imp_sth)->debug >= 3 || dbd_verbose >= 3 )
 			PerlIO_printf(
                 DBIc_LOGPIO(imp_sth),
-                "		OCILobRead field %d %s: LOBlen %lu, LongReadLen %lu,"
+                "		OCILobRead2 field %d %s: LOBlen %lu, LongReadLen %lu,"
                 "BufLen %lu, amtp %lu\n",
 				fbh->field_num+1, oci_status_name(status), ul_t(loblen),
 				ul_t(imp_sth->long_readlen), ul_t(buflen), ul_t(amtp));
 		if (status != OCI_SUCCESS) {
-			oci_error(sth, imp_sth->errhp, status, "OCILobRead");
+			oci_error(sth, imp_sth->errhp, status, "OCILobRead2");
 			sv_set_undef(dest_sv);	/* signal error */
 			return 0;
 		}
@@ -2000,7 +2005,7 @@ ora_blob_read_piece(SV *sth, imp_sth_t *imp_sth, imp_fbh_t *fbh, SV *dest_sv,
 		if (DBIc_DBISTATE(imp_sth)->debug >= 3 || dbd_verbose >= 3 )
 			PerlIO_printf(
                 DBIc_LOGPIO(imp_sth),
-				"		OCILobRead field %d %s: LOBlen %lu, LongReadLen %lu, "
+				"		OCILobRead2 field %d %s: LOBlen %lu, LongReadLen %lu, "
                 "BufLen %lu, Got %lu\n",
 				fbh->field_num+1, "SKIPPED", ul_t(loblen),
 				ul_t(imp_sth->long_readlen), ul_t(buflen), ul_t(amtp));
@@ -2138,7 +2143,7 @@ fetch_lob(SV *sth, imp_sth_t *imp_sth, OCILobLocator* lobloc, int ftype, SV *des
 		  This will result in a crash if there are any other fetchst*/
 		}
 		else {
-			oci_error(sth, imp_sth->errhp, status, "OCILobRead");
+			oci_error(sth, imp_sth->errhp, status, "OCILobRead2");
 				sv_set_undef(dest_sv);
 
 		}
@@ -2155,7 +2160,7 @@ fetch_lob(SV *sth, imp_sth_t *imp_sth, OCILobLocator* lobloc, int ftype, SV *des
 
 		PerlIO_printf(
             DBIc_LOGPIO(imp_sth),
-            "		OCILobRead %s %s: csform %d (%s), LOBlen %lu(%s), "
+            "		OCILobRead2 %s %s: csform %d (%s), LOBlen %lu(%s), "
             "LongReadLen %lu(%s), BufLen %lu(%s), Got %lu(%s)\n",
             name, oci_status_name(status), csform, oci_csform_name(csform),
             ul_t(loblen),buf ,
@@ -2188,7 +2193,7 @@ fetch_lob(SV *sth, imp_sth_t *imp_sth, OCILobLocator* lobloc, int ftype, SV *des
 		if (DBIc_DBISTATE(imp_sth)->debug >= 3 || dbd_verbose >= 3 )
 			PerlIO_printf(
                 DBIc_LOGPIO(imp_sth),
-                "		OCILobRead %s %s: LOBlen %lu, LongReadLen %lu, "
+                "		OCILobRead2 %s %s: LOBlen %lu, LongReadLen %lu, "
                 "BufLen %lu, Got %lu\n",
 				name, "SKIPPED", ul_t(loblen),
  				ul_t(imp_sth->long_readlen), ul_t(buflen), ul_t(amtp));
@@ -2204,10 +2209,17 @@ fetch_func_autolob(SV *sth, imp_fbh_t *fbh, SV *dest_sv)
 {
 	dTHX;
 	char name[64];
-	sprintf(name, "field %d of %d", fbh->field_num, DBIc_NUM_FIELDS(fbh->imp_sth));
-	return fetch_lob(sth, fbh->imp_sth, (OCILobLocator*)fbh->desc_h, fbh->ftype, dest_sv, name);
-}
+	OCILobLocator *loclp;
 
+	if (fbh->multi_lob) {
+		OCILobLocator **lob_array = (OCILobLocator **)fbh->fb_ary->abuf;
+		loclp = lob_array[fbh->imp_sth->rs_array_idx];
+	} else {
+		loclp = (OCILobLocator *)fbh->desc_h;
+	}
+	sprintf(name, "field %d of %d", fbh->field_num, DBIc_NUM_FIELDS(fbh->imp_sth));
+	return fetch_lob(sth, fbh->imp_sth, loclp, fbh->ftype, dest_sv, name);
+}
 
 static int
 fetch_func_getrefpv(SV *sth, imp_fbh_t *fbh, SV *dest_sv)
@@ -3091,6 +3103,12 @@ sth_set_row_cache(SV *h, imp_sth_t *imp_sth, int max_cache_rows, int num_fields,
 		/* is prefetch_rows are greater than the RowCahceSize then use prefetch_rows*/
 	}
 
+	/* LOB array fetch is incompatible with OCI-level row prefetch */
+	if (imp_sth->multi_lob) {
+		prefetch_rows = 0;
+		prefetch_mem  = 0;
+	}
+
 	OCIAttrSet_log_stat(imp_sth, imp_sth->stmhp, OCI_HTYPE_STMT,
 						&prefetch_mem,  sizeof(prefetch_mem), OCI_ATTR_PREFETCH_MEMORY,
 						imp_sth->errhp, status);
@@ -3520,6 +3538,7 @@ dbd_describe(SV *h, imp_sth_t *imp_sth)
 		fbh->field_num	= i;
 		fbh->define_mode = OCI_DEFAULT;
 
+
 		OCIParamGet_log_stat(imp_sth, imp_sth->stmhp, OCI_HTYPE_STMT, imp_sth->errhp,
                              (dvoid**)&fbh->parmdp, (ub4)i, status);
 
@@ -3719,7 +3738,8 @@ dbd_describe(SV *h, imp_sth_t *imp_sth)
             has_longs++;
             fbh->ftype  	  		= fbh->dbtype;
             imp_sth->ret_lobs 		= 1;
-            imp_sth->row_cache_off	= 1; /* Cannot use mulit fetch for a lob*/
+			imp_sth->row_cache_off	= imp_sth->multi_lob ? 0 : 1; /* Only use multi fetch if ora_multi_lob*/
+
             /* Unless they are just getting the locator */
 
             if (imp_sth->pers_lob){  /*get as one peice fasted but limited to 64k big you can get.*/
@@ -3778,18 +3798,22 @@ dbd_describe(SV *h, imp_sth_t *imp_sth)
             }
             else { /*auto lob fetch with locator by far the fastest*/
                 fbh->disize =  sizeof(OCILobLocator*);/* Size of the lob locator ar we do not really get the lob! */
-                if (imp_sth->auto_lob) {
-                    fbh->fetch_func = fetch_func_autolob;
+            	fbh->bless  = "OCILobLocatorPtr";
+            	fbh->desc_t = OCI_DTYPE_LOB;
+
+            	if (imp_sth->auto_lob) {
+            		fbh->fetch_func = fetch_func_autolob;
                 }
                 else {
                     fbh->fetch_func = fetch_func_getrefpv;
                 }
 
-                fbh->bless  = "OCILobLocatorPtr";
-                fbh->desc_t = OCI_DTYPE_LOB;
-                OCIDescriptorAlloc_ok(imp_sth, imp_sth->envhp, &fbh->desc_h, fbh->desc_t);
-
-
+            	if (imp_sth->multi_lob) {
+            		fbh->multi_lob  = 1;
+            		/* Do NOT call OCIDescriptorAlloc here; array of locators goes in fb_ary->abuf */
+            	} else {
+            		OCIDescriptorAlloc_ok(imp_sth, imp_sth->envhp, &fbh->desc_h, fbh->desc_t);
+            	}
             }
 
             break;
@@ -3879,16 +3903,22 @@ dbd_describe(SV *h, imp_sth_t *imp_sth)
 		int ftype = fbh->ftype;
 		/* add space for STRING null term, or VAR len prefix */
 		sb4 define_len = (ftype==94||ftype==95) ? fbh->disize+4 : fbh->disize;
-		fb_ary_t  *fb_ary;
 
 		if (fbh->clbk_lob || fbh->piece_lob  ){/*init the cb_abuf with this call*/
 			fbh->fb_ary = fb_ary_cb_alloc(imp_sth->piece_size,define_len, imp_sth->rs_array_size);
-
-		} else {
+		}
+		else {
 			fbh->fb_ary = fb_ary_alloc(define_len, imp_sth->rs_array_size);
+			if (fbh->multi_lob) {
+				OCILobLocator **lob_ptrs = (OCILobLocator **)fbh->fb_ary->abuf;
+				for (int j = 0; j < imp_sth->rs_array_size; j++) {
+					OCIDescriptorAlloc_ok(imp_sth, imp_sth->envhp,
+										  (dvoid**)&lob_ptrs[j], OCI_DTYPE_LOB);
+				}
+			}
 		}
 
-		fb_ary = fbh->fb_ary;
+		fb_ary_t* fb_ary = fbh->fb_ary;
 
 		if (fbh->ftype == SQLT_BIN)  {
 			define_len++;
@@ -3900,19 +3930,20 @@ dbd_describe(SV *h, imp_sth_t *imp_sth)
                               (dvoid*)&((OCIStmt **)fb_ary->abuf)[0],
                               OCI_HTYPE_STMT, status);
 		}
-
-		OCIDefineByPos_log_stat(imp_sth, imp_sth->stmhp,
-                                &fbh->defnp,
-                                imp_sth->errhp,
-                                (ub4) i,
-                                (fbh->desc_h) ? (dvoid*)&fbh->desc_h : fbh->clbk_lob  ? (dvoid *) 0: fbh->piece_lob  ? (dvoid *) 0:(dvoid*)fb_ary->abuf,
-                                (fbh->desc_h) ?					0 :		define_len,
-                                (ub2)fbh->ftype,
-                                fb_ary->aindp,
-                                (ftype==94||ftype==95) ? NULL : fb_ary->arlen,
-                                fb_ary->arcode,
-                                fbh->define_mode,
-                                status);
+		OCIDefineByPos_log_stat(imp_sth,
+		                        imp_sth->stmhp,
+		                        &fbh->defnp,
+		                        imp_sth->errhp,
+		                        (ub4) i,
+		                        (fbh->desc_h) ? (dvoid*)&fbh->desc_h : fbh->clbk_lob ? (dvoid *) 0: fbh->piece_lob ?
+		                        (dvoid *) 0:(dvoid*)fb_ary->abuf,
+		                        (fbh->desc_h) ? 0 : define_len,
+		                        (ub2)fbh->ftype,
+		                        fb_ary->aindp,
+		                        (ftype==94||ftype==95) ? NULL : fb_ary->arlen,
+		                        fb_ary->arcode,
+		                        fbh->define_mode,
+		                        status);
 
 
 		if (fbh->clbk_lob){
@@ -3967,6 +3998,48 @@ dbd_describe(SV *h, imp_sth_t *imp_sth)
 			}
 		}
 #endif /* OCI_ATTR_CHARSET_FORM */
+
+		if (fbh->multi_lob && (fbh->ftype == SQLT_CLOB || fbh->ftype == SQLT_BLOB)) {
+                        OCIDefineArrayOfStruct_log_stat(imp_sth,
+                                fbh->defnp,
+                                imp_sth->errhp,
+                                sizeof(OCILobLocator*),  /* pvskip */
+                                sizeof(sb2),             /* indskip */
+                                sizeof(ub2),             /* rlskip */
+                                sizeof(ub2),             /* rcskip */
+                                status
+                                );
+		        
+                        if (status != OCI_SUCCESS) {
+                            oci_error(h, imp_sth->errhp, status, "OCIDefineArrayOfStruct");
+                            ++num_errors;
+                        }
+
+                        ub4 default_lobprefetch_size = 0;
+                        OCIAttrGet(imp_dbh->seshp, OCI_HTYPE_SESSION,
+                            &default_lobprefetch_size, 0,
+                            OCI_ATTR_DEFAULT_LOBPREFETCH_SIZE, imp_sth->errhp);
+                        if (default_lobprefetch_size > 0 ) {
+                            boolean prefetch_length = TRUE;
+				OCIAttrSet_log_stat(imp_sth,
+						fbh->defnp,
+						OCI_HTYPE_DEFINE,
+						(dvoid *)&prefetch_length,
+						0,
+						OCI_ATTR_LOBPREFETCH_LENGTH,
+						imp_sth->errhp,
+						status
+						);
+				if (status != OCI_SUCCESS) {
+					printf("FAILED TO SET LOBPREFETCH LENGTH: %d \n\n", status);
+					(void) oci_error(
+							h, imp_sth->errhp, status,
+							"OCIAttrSet OCI_ATTR_LOBPREFETCH_LENGTH");
+					++num_errors;
+				}
+			}
+		}
+
 
 	}
 

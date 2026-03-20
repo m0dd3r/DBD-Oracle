@@ -443,6 +443,7 @@ package DBD::Oracle;
                  ora_client_identifier        => undef,
                  ora_action               => undef,
                  ora_taf_function        => undef,
+				 ora_default_lobprefetch_size => undef,
                  };
     }
 
